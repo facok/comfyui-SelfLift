@@ -32,7 +32,7 @@ Extra inputs: `upscaler_model`, `upscaler_unload` (default on: unloads the upsca
 
 ### Optional H3 upscaler
 
-Download from [LBH-123-AI/Minimax_h3_latent_Upscaler](https://huggingface.co/LBH-123-AI/Minimax_h3_latent_Upscaler) into `ComfyUI/models/latent_upscale_models/` and restart. The node selects the first filename containing `h3`, otherwise `none` (nearest-neighbor lift).
+Download a 2D or 3D checkpoint from [LBH-123-AI/Minimax_h3_latent_Upscaler](https://huggingface.co/LBH-123-AI/Minimax_h3_latent_Upscaler) into `ComfyUI/models/latent_upscale_models/` and restart. The 2D checkpoint also requires the companion [Comfyui_Minimax_h3_latent_Upscaler](https://github.com/LBH-123-AI/Comfyui_Minimax_h3_latent_Upscaler) custom node, installed under its usual directory name. Set `upscaler_sharpness` from 1 (most faithful) to 6 (sharpest) for 2D; 3D ignores this setting. The node selects the first filename containing `h3`, otherwise `none` (nearest-neighbor lift).
 
 ## H3 Temporal State Transport (TST)
 
