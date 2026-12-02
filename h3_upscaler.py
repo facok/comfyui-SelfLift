@@ -8,7 +8,6 @@ lifter described by the paper. The checkpoint is expected under
 ComfyUI/models/latent_upscale_models/.
 """
 
-import importlib.util
 import logging
 import os
 
@@ -23,6 +22,7 @@ import folder_paths
 from comfy.ldm.minimax.vae import LATENTS_MEAN, LATENTS_STD
 
 from .diagnostics import log_memory
+from . import h3_upscaler_2d
 
 _FOLDER = "latent_upscale_models"
 
@@ -325,14 +325,8 @@ def _load_model(model_name, device):
     is_2d = "resizer.conv_in.weight" in sd
     with torch.device("meta"):
         if is_2d:
-            path_2d = os.path.join(folder_paths.base_path, "custom_nodes", "Comfyui_Minimax_h3_latent_Upscaler", "nodes", "minimax_h3_latent_upscaler_2d.py")
-            if not os.path.isfile(path_2d):
-                raise RuntimeError("SelfLift 2D requires the Comfyui_Minimax_h3_latent_Upscaler custom node to be installed and up to date")
-            spec = importlib.util.spec_from_file_location("selflift_h3_upscaler_2d", path_2d)
-            module = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(module)
-            cfg = module._detect_arch(sd)
-            model = module.VideoLatentResizer(**cfg)
+            cfg = h3_upscaler_2d._detect_arch(sd)
+            model = h3_upscaler_2d.VideoLatentResizer(**cfg)
         else:
             cfg = _detect_arch(sd)
             model = LatentResizer3D(
