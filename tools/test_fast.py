@@ -108,7 +108,7 @@ def build_graph(variant):
         for name in ("draft_mode", "preview_vae", "fps", "audio_vae"):
             sampler["inputs"].pop(name, None)
         # A full run has no files to file away.
-        for name in ("draft_video", "workflow_json", "workflow_api"):
+        for name in ("draft_video", "workflow_json_final", "workflow_api_final"):
             save["inputs"][name] = ""
     # The video tail: the latent reaches the decoders through the save node, the
     # way the user's graph does. In a full run the save node passes it on.

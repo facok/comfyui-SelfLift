@@ -859,6 +859,11 @@ class SelfLiftH3DraftSampler:
     What comes out is a latent either way, plus the three files the run
     produced. `SelfLiftH3Save` downstream files them away and decides what
     happens to the latent.
+
+    The two workflow files are the **final** ones: the draft mode is switched
+    off in them, so running either of them produces the finished clip and not
+    another draft. Their slots say so: `workflow_json_final` and
+    `workflow_api_final`.
     """
 
     @classmethod
@@ -879,7 +884,7 @@ class SelfLiftH3DraftSampler:
             "w_min": ("FLOAT", {"default": 0.5, "min": 0.0, "max": 1.0, "step": 0.05, "tooltip": "Correction-strength floor. H3's widespread nearest-lift error can require 1.0; 0.5 is the paper's image-model setting."}),
             "w_max": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 1.0, "step": 0.05, "tooltip": "Correction-strength ceiling. Keep at 1.0 for the H3 SelfLift-zero diagnostic."}),
             "upscaler_model": _upscaler_input(),
-            "draft_mode": ("BOOLEAN", {"default": True, "label_on": "草稿模式：开启", "label_off": "草稿模式：关闭", "tooltip": "On: a draft -- only the low-resolution prefix is sampled, no lift and no high-resolution steps, and the latent does not travel on. Off: the full run, and this node behaves exactly like the plain sampler."}),
+            "draft_mode": ("BOOLEAN", {"default": True, "label_on": "草稿模式：开启", "label_off": "草稿模式：关闭", "tooltip": "On: a draft -- only the low-resolution prefix is sampled, no lift and no high-resolution steps, and the latent does not travel on. Off: the full run, and this node behaves exactly like the plain sampler. The two workflow files a draft run writes carry this switch off, so running either of them makes the clip."}),
             "preview_vae": _preview_vae_input(),
             "fps": ("FLOAT", {"default": 25.0, "min": 1.0, "max": 120.0, "step": 1.0, "tooltip": "Frame rate of the preview mp4. Match the frame rate of the finished clip so the two can be compared frame by frame."}),
         }, "optional": {
@@ -890,7 +895,7 @@ class SelfLiftH3DraftSampler:
         }, "hidden": {"prompt": "PROMPT", "extra_pnginfo": "EXTRA_PNGINFO", "unique_id": "UNIQUE_ID"}}
 
     RETURN_TYPES = ("LATENT", "STRING", "STRING", "STRING")
-    RETURN_NAMES = ("latent", "draft_video", "workflow_json", "workflow_api")
+    RETURN_NAMES = ("latent", "draft_video", "workflow_json_final", "workflow_api_final")
     FUNCTION = "sample"
     CATEGORY = "selflift"
 
@@ -948,6 +953,9 @@ class SelfLiftH3Save:
 
     The files are moved, not copied: the sampler leaves them in a staging
     folder, and this node is where they end up.
+
+    The two workflow files it files away are the final ones -- the draft mode
+    is off in them, so running either of them produces the finished clip.
     """
 
     @classmethod
@@ -955,8 +963,8 @@ class SelfLiftH3Save:
         return {"required": {
             "latent": ("LATENT", {"tooltip": "The latent to pass on, or to keep."}),
             "draft_video": ("STRING", {"tooltip": "The draft video the sampler drew. It is moved into the folder below."}),
-            "workflow_json": ("STRING", {"tooltip": "The canvas workflow the sampler wrote out, with the draft mode switched off."}),
-            "workflow_api": ("STRING", {"tooltip": "The API prompt the sampler wrote out, with the draft mode switched off."}),
+            "workflow_json_final": ("STRING", {"tooltip": "The canvas workflow of this run, with the draft mode switched off: running it produces the finished clip, not a draft. It is written out under the name below."}),
+            "workflow_api_final": ("STRING", {"tooltip": "The API prompt of this run, with the draft mode switched off: POST it and you get the finished clip, not a draft. It is written out under the name below."}),
             "output_folder": ("STRING", {"default": "selflift", "tooltip": "Folder under the ComfyUI output directory the files go into."}),
             "file_name": ("STRING", {"default": "selflift", "tooltip": "Name the files are filed under. The time of the run is added to it."}),
         }, "hidden": {"prompt": "PROMPT", "extra_pnginfo": "EXTRA_PNGINFO", "unique_id": "UNIQUE_ID"}}
@@ -967,8 +975,8 @@ class SelfLiftH3Save:
     CATEGORY = "selflift"
     OUTPUT_NODE = True
 
-    def sample(self, latent, draft_video, workflow_json, workflow_api, output_folder, file_name,
-               prompt=None, extra_pnginfo=None, unique_id=None):
+    def sample(self, latent, draft_video, workflow_json_final, workflow_api_final,
+               output_folder, file_name, prompt=None, extra_pnginfo=None, unique_id=None):
         sampler_id = _upstream_sampler(prompt, unique_id)
         if not _runs_in_draft(prompt, sampler_id):
             logging.info("[SelfLift] a full run: the latent carries on")
@@ -977,8 +985,8 @@ class SelfLiftH3Save:
         stem = os.path.join(_output_folder(output_folder),
                             f"{file_name or 'selflift'}_{time.strftime('%Y%m%d-%H%M%S')}")
         _file_away(draft_video, stem + ".mp4")
-        _file_away(workflow_json, stem + ".workflow.json")
-        _file_away(workflow_api, stem + ".api.json")
+        _file_away(workflow_json_final, stem + ".workflow.json")
+        _file_away(workflow_api_final, stem + ".api.json")
         logging.info("[SelfLift] filed under %s", stem)
 
         if ExecutionBlocker is None:

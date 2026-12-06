@@ -115,8 +115,8 @@ def preview_sampler(sampler, clip_fps):
         {"label": "LATENT", "localized_name": "Latent", "name": "LATENT", "type": "LATENT",
          "links": []},
         output("draft_video", "STRING"),
-        output("workflow_json", "STRING"),
-        output("workflow_api", "STRING"),
+        output("workflow_json_final", "STRING"),
+        output("workflow_api_final", "STRING"),
     ]
     return sampler
 
@@ -134,8 +134,8 @@ def save_node(links, clip_fps):
         "inputs": [
             link_input("latent", "LATENT", links["latent"]),
             link_input("draft_video", "STRING", links["draft_video"]),
-            link_input("workflow_json", "STRING", links["workflow_json"]),
-            link_input("workflow_api", "STRING", links["workflow_api"]),
+            link_input("workflow_json_final", "STRING", links["workflow_json_final"]),
+            link_input("workflow_api_final", "STRING", links["workflow_api_final"]),
             widget("output_folder", "STRING"),
             widget("file_name", "STRING"),
         ],
@@ -144,7 +144,7 @@ def save_node(links, clip_fps):
         ],
         "properties": {"Node name for S&R": "SelfLiftH3Save", "ver": "1.0"},
         "widgets_values": ["", "", "", "selflift", "selflift"],
-        "widgets_values_named": {"draft_video": "", "workflow_json": "", "workflow_api": "",
+        "widgets_values_named": {"draft_video": "", "workflow_json_final": "", "workflow_api_final": "",
                                  "output_folder": "selflift", "file_name": "selflift"},
         "color": "#323", "bgcolor": "#535",
     }
@@ -170,8 +170,8 @@ def build_preview(source):
     new_links = {
         "latent": link_id + 1,
         "draft_video": link_id + 2,
-        "workflow_json": link_id + 3,
-        "workflow_api": link_id + 4,
+        "workflow_json_final": link_id + 3,
+        "workflow_api_final": link_id + 4,
         "audio_vae": link_id + 5,
     }
 
@@ -183,8 +183,8 @@ def build_preview(source):
     node_of(workflow, SAVE)["outputs"][0]["links"] = [link[0] for link in decoder_links]
     add_link(workflow, new_links["latent"], SAMPLER, 0, SAVE, 0, "LATENT")
     add_link(workflow, new_links["draft_video"], SAMPLER, 1, SAVE, 1, "STRING")
-    add_link(workflow, new_links["workflow_json"], SAMPLER, 2, SAVE, 2, "STRING")
-    add_link(workflow, new_links["workflow_api"], SAMPLER, 3, SAVE, 3, "STRING")
+    add_link(workflow, new_links["workflow_json_final"], SAMPLER, 2, SAVE, 2, "STRING")
+    add_link(workflow, new_links["workflow_api_final"], SAMPLER, 3, SAVE, 3, "STRING")
     audio_slot = next(index for index, item in enumerate(sampler["inputs"])
                       if item["name"] == "audio_vae")
     add_link(workflow, new_links["audio_vae"], AUDIO_VAE, 0, SAMPLER, audio_slot, "VAE")

@@ -151,8 +151,8 @@ def draft_node(model_link, positive_link, vae_link, latent_link, sampler_link, s
         "outputs": [
             output("latent", "LATENT", []),
             output("draft_video", "STRING", []),
-            output("workflow_json", "STRING", []),
-            output("workflow_api", "STRING", []),
+            output("workflow_json_final", "STRING", []),
+            output("workflow_api_final", "STRING", []),
         ],
         "properties": {"Node name for S&R": "SelfLiftH3DraftSampler", "ver": "1.0"},
         # seed, control_after_generate, cfg, transition_step, lowres_scale, rho,
@@ -177,8 +177,8 @@ def save_node(latent_link, video_link, json_link, api_link):
         "inputs": [
             link_input("latent", "LATENT", latent_link),
             link_input("draft_video", "STRING", video_link),
-            link_input("workflow_json", "STRING", json_link),
-            link_input("workflow_api", "STRING", api_link),
+            link_input("workflow_json_final", "STRING", json_link),
+            link_input("workflow_api_final", "STRING", api_link),
             widget("output_folder", "STRING"),
             widget("file_name", "STRING"),
         ],

@@ -1039,18 +1039,18 @@
           ]
         },
         {
-          "label": "workflow_json",
-          "localized_name": "workflow_json",
-          "name": "workflow_json",
+          "label": "workflow_json_final",
+          "localized_name": "workflow_json_final",
+          "name": "workflow_json_final",
           "type": "STRING",
           "links": [
             556
           ]
         },
         {
-          "label": "workflow_api",
-          "localized_name": "workflow_api",
-          "name": "workflow_api",
+          "label": "workflow_api_final",
+          "localized_name": "workflow_api_final",
+          "name": "workflow_api_final",
           "type": "STRING",
           "links": [
             557
@@ -2746,16 +2746,16 @@
           "link": 555
         },
         {
-          "label": "workflow_json",
-          "localized_name": "workflow_json",
-          "name": "workflow_json",
+          "label": "workflow_json_final",
+          "localized_name": "workflow_json_final",
+          "name": "workflow_json_final",
           "type": "STRING",
           "link": 556
         },
         {
-          "label": "workflow_api",
-          "localized_name": "workflow_api",
-          "name": "workflow_api",
+          "label": "workflow_api_final",
+          "localized_name": "workflow_api_final",
+          "name": "workflow_api_final",
           "type": "STRING",
           "link": 557
         },
@@ -2805,8 +2805,8 @@
       ],
       "widgets_values_named": {
         "draft_video": "",
-        "workflow_json": "",
-        "workflow_api": "",
+        "workflow_json_final": "",
+        "workflow_api_final": "",
         "output_folder": "selflift",
         "file_name": "selflift"
       },

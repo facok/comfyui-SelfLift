@@ -12,9 +12,9 @@ Three things, in three separate places. `SelfLiftH3Sampler` and `SelfLiftImageSa
 
 ### 1. A draft mode, on its own nodes
 
-`SelfLiftH3DraftSampler` gives the H3 sampler a `draft_mode` switch without touching the sampler. With it on, the run is a **draft**: only the low-resolution prefix is sampled — no lift, no high-resolution steps — and the latent does not travel on. The prefix is drawn with the fast decoder (`taeh3`), so the draft carries the soundscape too when `audio_vae` is connected. The node hands back the latent plus the three files the run produced: the preview mp4, the canvas workflow and the API prompt.
+`SelfLiftH3DraftSampler` gives the H3 sampler a `draft_mode` switch without touching the sampler. With it on, the run is a **draft**: only the low-resolution prefix is sampled — no lift, no high-resolution steps — and the latent does not travel on. The prefix is drawn with the fast decoder (`taeh3`), so the draft carries the soundscape too when `audio_vae` is connected. The node hands back the latent plus the three files the run produced: the preview mp4 (`draft_video`) and the two workflow files (`workflow_json_final`, `workflow_api_final`). The two workflow files are the **final** ones -- the draft mode is switched off inside them, so running either of them produces the finished clip, not another draft.
 
-`SelfLiftH3Save` files those three files away and decides what happens to the latent. A draft run: the files move into the folder and under the name it was given, and the latent is kept, so the decoders downstream stay quiet. A full run: the latent passes straight through and nothing is written.
+`SelfLiftH3Save` files those three files away and decides what happens to the latent. A draft run: the files move into the folder and under the name it was given, and the latent is kept, so the decoders downstream stay quiet. A full run: the latent passes straight through and nothing is written. The two workflow files it files away are the final ones: the draft mode is off in them, so the file you drop back on the canvas makes the clip.
 
 The switch lives on the sampler and the save node reads it from there, so the two cannot disagree about what the run was — one switch, not two. The operational details are in *Draft mode* below.
 
@@ -88,24 +88,44 @@ Two nodes, and the plain sampler stays out of it: `SelfLiftH3Sampler` is untouch
 
 | Node | What it does |
 | --- | --- |
-| `SelfLiftH3DraftSampler` | The sampler with a draft mode. `draft_mode` on: a draft -- only the low-resolution prefix is sampled, no lift and no high-resolution steps, and the latent does not travel on. The prefix is drawn with the fast decoder (`taeh3`) and the run is written down as two standard workflows with the draft mode switched off. `draft_mode` off: the full run, and the node behaves exactly like `SelfLiftH3Sampler`. It outputs the latent and the three files the run produced. |
-| `SelfLiftH3Save` | Files those files away and decides what happens to the latent. A draft run: the files move into the folder and under the name it was given, and the latent is kept, so the decoders downstream stay quiet. A full run: the latent passes straight through and nothing is written. |
+| `SelfLiftH3DraftSampler` | The sampler with a draft mode. `draft_mode` on: a draft -- only the low-resolution prefix is sampled, no lift and no high-resolution steps, and the latent does not travel on. The prefix is drawn with the fast decoder (`taeh3`) and the run is written down as two standard workflows with the draft mode switched off. `draft_mode` off: the full run, and the node behaves exactly like `SelfLiftH3Sampler`. It outputs the latent and the three files the run produced: `draft_video`, `workflow_json_final`, `workflow_api_final` -- the two workflow files carry the draft mode off, so running them makes the finished clip. |
+| `SelfLiftH3Save` | Files those files away and decides what happens to the latent. A draft run: the files move into the folder and under the name it was given, and the latent is kept, so the decoders downstream stay quiet. A full run: the latent passes straight through and nothing is written. It has no switch of its own: it reads the sampler's `draft_mode` out of the prompt. |
 
 The switch lives on the sampler, and the save node reads it from there, so the two cannot disagree about what the run was — one switch, not two.
+
+### The draft mode switch
+
+One switch, one place: **`draft_mode`, a boolean widget on `SelfLiftH3DraftSampler`** (`"BOOLEAN"` in the node's `INPUT_TYPES`, default `true`). It is a plain boolean -- not a string, not an enum -- so an agent only ever writes `true` or `false`.
+
+| Where | What to write | What it does |
+| --- | --- | --- |
+| Canvas workflow | the `draft_mode` widget on the sampler node | `false` = the full run: prefix, lift, high-resolution steps, the clip |
+| API prompt | `"draft_mode": false` in the sampler's `inputs` | the same, from `POST /prompt` |
+| `SelfLiftH3Save` | nothing -- it has no switch of its own | it reads the sampler's `draft_mode` out of the prompt, so the two cannot disagree |
+
+```json
+{"171": {"class_type": "SelfLiftH3DraftSampler",
+         "inputs": {"draft_mode": false, "seed": 123456789, "transition_step": 4}}}
+```
+
+- `draft_mode: true` (the default) is a **draft**: only the low-resolution prefix is sampled, the draft mp4 and the two workflow files are written, and the save node keeps the latent, so the decoders downstream stay quiet.
+- `draft_mode: false` is the **full run**: the prefix, the lift to the target resolution, the high-resolution steps. Nothing is written, and the latent goes straight on to the decoders.
+
+In a draft run the two exported workflow files always carry `draft_mode` off: they are the final ones, and running either of them makes the finished clip.
 
 **The files**, and where they come from:
 
 | Output of `SelfLiftH3DraftSampler` | What it is | Filed by `SelfLiftH3Save` as |
 | --- | --- | --- |
 | `draft_video` | The prefix drawn with the fast decoder from `models/vae_approx` (`preview_vae`, `taeh3` for H3), at the prefix's own resolution — nothing is scaled up, because a scaled-up preview only invents detail the prefix never had. Connect `audio_vae` and it carries the soundscape too. | `<folder>/<name>_<time>.mp4` |
-| `workflow_json` | A standard ComfyUI workflow: the canvas graph when the run came from the canvas, the API prompt when it did not. Drop the file on the canvas and it opens. | `<folder>/<name>_<time>.workflow.json` |
-| `workflow_api` | The API prompt of the same run, ready for `POST /prompt`. | `<folder>/<name>_<time>.api.json` |
+| `workflow_json_final` | A standard ComfyUI workflow **with the draft mode switched off**: the canvas graph when the run came from the canvas, the API prompt when it did not. Drop the file on the canvas and it opens -- and running it makes the finished clip, not a draft of it. | `<folder>/<name>_<time>.workflow.json` |
+| `workflow_api_final` | The API prompt of the same run, again **with the draft mode switched off**, ready for `POST /prompt`: posting it makes the finished clip. | `<folder>/<name>_<time>.api.json` |
 
 The save node takes `output_folder` (a folder under the ComfyUI output directory, `selflift` by default) and `file_name` (the name the files are filed under, `selflift` by default; the time of the run is added to it). It moves the files rather than copying them: the sampler leaves them in a staging folder under `output/selflift/.staging/`, and this node is where they end up.
 
 There is no other run record: the parameters are the nodes' own widget values in the workflow and the inputs in the API prompt, so they are already in both files.
 
-**The workflow that comes out is the run that produces.** The sampler's `draft_mode` is off in it, so the file you drop back on the canvas makes the clip, not a draft of it. The graph is the one you ran: the decoders hang off the save node and the save node passes the latent on.
+**The workflow that comes out is the run that produces.** The sampler's `draft_mode` is off in it -- that is what the `_final` in `workflow_json_final` and `workflow_api_final` says -- so the file you drop back on the canvas makes the clip, not a draft of it. The graph is the one you ran: the decoders hang off the save node and the save node passes the latent on.
 
 **The draft is as big as the prefix, not as big as the target.** Its pixel count is `target megapixels × lowres_scale`, decoded as it is. That is the whole sizing question: raising `lowres_scale` makes the draft bigger and leaves the finished clip alone, while raising the target makes both bigger — every high-resolution step and the lift's VAE round trip scale with the target's area.
 

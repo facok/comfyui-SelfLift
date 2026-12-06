@@ -1025,18 +1025,18 @@
           ]
         },
         {
-          "label": "workflow_json",
-          "localized_name": "workflow_json",
-          "name": "workflow_json",
+          "label": "workflow_json_final",
+          "localized_name": "workflow_json_final",
+          "name": "workflow_json_final",
           "type": "STRING",
           "links": [
             413
           ]
         },
         {
-          "label": "workflow_api",
-          "localized_name": "workflow_api",
-          "name": "workflow_api",
+          "label": "workflow_api_final",
+          "localized_name": "workflow_api_final",
+          "name": "workflow_api_final",
           "type": "STRING",
           "links": [
             414
@@ -1096,16 +1096,16 @@
           "link": 412
         },
         {
-          "label": "workflow_json",
-          "localized_name": "workflow_json",
-          "name": "workflow_json",
+          "label": "workflow_json_final",
+          "localized_name": "workflow_json_final",
+          "name": "workflow_json_final",
           "type": "STRING",
           "link": 413
         },
         {
-          "label": "workflow_api",
-          "localized_name": "workflow_api",
-          "name": "workflow_api",
+          "label": "workflow_api_final",
+          "localized_name": "workflow_api_final",
+          "name": "workflow_api_final",
           "type": "STRING",
           "link": 414
         },

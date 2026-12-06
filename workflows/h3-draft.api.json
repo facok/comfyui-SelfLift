@@ -200,8 +200,8 @@
     "inputs": {
       "latent": ["171", 0],
       "draft_video": ["171", 1],
-      "workflow_json": ["171", 2],
-      "workflow_api": ["171", 3],
+      "workflow_json_final": ["171", 2],
+      "workflow_api_final": ["171", 3],
       "output_folder": "selflift",
       "file_name": "selflift"
     }

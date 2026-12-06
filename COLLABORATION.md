@@ -169,8 +169,8 @@ KSamplerSelect (euler) ──> sampler ─────────────�
                                                                        v
                                           SelfLiftH3DraftSampler ──> latent
                                                                     ├──> draft_video
-                                                                    ├──> workflow_json
-                                                                    ├──> workflow_api
+                                                                    ├──> workflow_json_final
+                                                                    ├──> workflow_api_final
 VAELoader(video) ──> vae ─────────────────────┐                      │
 VAELoader(audio) ──> audio_vae ───────────────┼──────────────────────┤
                                                │                      v
@@ -191,6 +191,7 @@ VAELoader(audio) ──> audio_vae ───────────────
 | `vae` / `audio_vae` | 视频 VAE 接 `vae`，音频 VAE 接 `audio_vae` | 预览 mp4 带声音 |
 | `latent_image` | 接 `Guide.LATENT` | 定义目标尺寸和时长 |
 | 草稿模式 | `draft_mode=true` | 只跑低分辨率前缀；latent 被 Save 节点拦下，下游解码器不跑 |
+| 导出的工作流 | 永远是**草稿模式关的正式版** | `workflow_json_final` / `workflow_api_final` 跑出来直接是成片，不是草稿 |
 
 **直接可用的工作流**：`workflows/H3 Studio x SelfLift Draft Mode.json`
 （生成器：`tools/make_h3studio_workflow.py`，`--small` 出小画布测试变体）。
