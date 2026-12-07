@@ -44,7 +44,7 @@ Runs one schedule in three resolution stages, low → mid → target, with a Sel
 - `mid_steps=0` runs two-stage SelfLift, identical to the progressive sampler with `transition_step` = total − `high_steps`. `mid_steps=high_steps=0` runs ordinary sampling at the target size.
 - Any sampler works, and all stages share it. Multistep history restarts at each stage, as in split-sigma workflows. For a pure VAE decode → resize → re-encode lift, set `rho=1`, `w_min=1` and `w_max=1`.
 - H3 `audio_renoise` (default off): at each transition, the audio's clean prediction gets fresh noise at the next stage's sigma, as in a manual split-sigma flow that re-noises the whole AV latent. Off continues the audio's own sampling path. The video stream is identical either way.
-- `rho`/`w_min`/`w_max` and the upscaler settings apply to both transitions. `model_hires` and `highres_tiling` apply to the mid and high stages.
+- `rho`/`w_min`/`w_max` and the upscaler settings apply to both transitions. `model_hires`, `cfg_hires` (default 1.0 for a turbo `model_hires`; −1 = same as `cfg`) and `highres_tiling` apply to the mid and high stages.
 
 ## H3 Temporal State Transport (TST)
 

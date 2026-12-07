@@ -109,7 +109,7 @@ def three_stage_plan(sigmas, lowres_scale, midres_scale, mid_steps, high_steps):
 
 def multistage_sample(model, positive, negative, vae, latent_image, sampler, sigmas, seed, cfg,
                       stages, rho, w_min, w_max, latent_upsample, latent_lifter=None,
-                      highres_tiling=False, model_hires=None, audio_renoise=False):
+                      highres_tiling=False, model_hires=None, audio_renoise=False, cfg_hires=None):
     """Run the sampling schedule in consecutive resolution stages.
 
     stages: [(spatial_scale, steps), ...] relative to the latent_image size; the last
@@ -117,6 +117,8 @@ def multistage_sample(model, positive, negative, vae, latent_image, sampler, sig
     previous stage's final denoiser evaluation as the clean-endpoint prediction, lifts
     it with the Artifact-Aware Consistency Lift, re-noises it at that evaluation's sigma,
     and completes the Euler interval without another evaluation, preserving NFE.
+    Stage 1 runs `model` at `cfg`; later stages run `model_hires` (if given) at
+    `cfg_hires` (if given, else `cfg`).
     """
     stage_steps = [n for _, n in stages]
     _validate_schedule(sigmas, stage_steps)
@@ -153,14 +155,14 @@ def multistage_sample(model, positive, negative, vae, latent_image, sampler, sig
     boundaries = [sum(stage_steps[:i + 1]) for i in range(count - 1)]
     names = _stage_names(count)
     logging.info("[SelfLift plan] stages=%s target_latent=%s nfe=%s transitions=%s "
-                 "rho=%.4f weights=(%.4f, %.4f) direct_lift=%s pixel_anchor=%s cfg=%.4f mask=%s hires_model=%s",
+                 "rho=%.4f weights=(%.4f, %.4f) direct_lift=%s pixel_anchor=%s cfg=%.4f cfg_hires=%.4f mask=%s hires_model=%s",
                  shapes, tuple(streams[0].shape), stage_steps,
                  [f"{sizes[i][0]}x{sizes[i][1]}->{sizes[i + 1][0]}x{sizes[i + 1][1]} "
                   f"sigma_prediction={sigmas[k - 1].item():.8g} sigma_resume={sigmas[k].item():.8g}"
                   for i, k in enumerate(boundaries)],
                  rho, w_min, w_max,
                  "skipped" if rho == 1.0 and w_min == 1.0 else "external" if latent_lifter is not None else latent_upsample,
-                 rho > 0.0 and w_max > 0.0, cfg,
+                 rho > 0.0 and w_max > 0.0, cfg, cfg if cfg_hires is None else cfg_hires,
                  "none" if noise_mask is None else f"{tuple(noise_mask.shape)}",
                  "custom" if model_hires is not None else "same")
 
@@ -276,7 +278,8 @@ def multistage_sample(model, positive, negative, vae, latent_image, sampler, sig
         timer = _StageTimer(names[i], stage_model.load_device, stage_hw, resolution_scale)
         log_memory(f"{names[i]} start", stage_model.load_device)
         # A non-final stage's last sampler update is discarded and rebuilt after the transition.
-        sampled = comfy.samplers.sample(stage_model, stage_noise, stage_positive, stage_negative, cfg,
+        stage_cfg = cfg if i == 0 or cfg_hires is None else cfg_hires
+        sampled = comfy.samplers.sample(stage_model, stage_noise, stage_positive, stage_negative, stage_cfg,
                                         stage_model.load_device, sampler, sigmas[start:end + 1],
                                         stage_model.model_options, latent_image=stage_latent,
                                         callback=stage_callback, disable_pbar=disable_pbar, seed=seed)
@@ -380,6 +383,9 @@ def _stage_inputs(lowres_default, midres_default, mid_default, high_default):
     }
 
 
+_CFG_HIRES = ("FLOAT", {"default": 1.0, "min": -1.0, "max": 100.0, "step": 0.1, "round": 0.01,
+                       "tooltip": "CFG for the mid and high stages. Default 1.0 suits a distilled/turbo model_hires; set -1 to use `cfg` for every stage. Stage 1 always uses `cfg`."})
+
 _MODEL_HIRES = ("MODEL", {"tooltip": "Optional: model used for the mid and high stages instead of `model` (e.g. a different checkpoint or LoRA stack). Must share the same architecture and latent format. Stage 1 always runs on `model`."})
 
 
@@ -405,6 +411,7 @@ class SelfLift3StageImageSampler:
             "latent_upsample": (["nearest", "bilinear"], {"default": "nearest", "tooltip": "Interpolation for the direct latent lift (paper: nearest)."}),
         }, "optional": {
             "model_hires": _MODEL_HIRES,
+            "cfg_hires": _CFG_HIRES,
         }}
 
     RETURN_TYPES = ("LATENT",)
@@ -412,13 +419,15 @@ class SelfLift3StageImageSampler:
     CATEGORY = "selflift"
 
     def sample(self, model, positive, negative, vae, latent_image, sampler, sigmas, seed, cfg,
-               lowres_scale, midres_scale, mid_steps, high_steps, rho, w_min, w_max, latent_upsample, model_hires=None):
+               lowres_scale, midres_scale, mid_steps, high_steps, rho, w_min, w_max, latent_upsample, model_hires=None,
+               cfg_hires=1.0):
         _validate_sigmas(sigmas)
         if sigmas.numel() < 2:
             return (latent_image,)
         stages = three_stage_plan(sigmas, lowres_scale, midres_scale, mid_steps, high_steps)
         return (multistage_sample(model, positive, negative, vae, latent_image, sampler, sigmas, seed, cfg,
-                                  stages, rho, w_min, w_max, latent_upsample, model_hires=model_hires),)
+                                  stages, rho, w_min, w_max, latent_upsample, model_hires=model_hires,
+                                  cfg_hires=None if cfg_hires < 0 else cfg_hires),)
 
 
 class SelfLift3StageH3Sampler:
@@ -443,6 +452,7 @@ class SelfLift3StageH3Sampler:
             "upscaler_model": _upscaler_input(),
         }, "optional": {
             "model_hires": _MODEL_HIRES,
+            "cfg_hires": _CFG_HIRES,
             "highres_tiling": ("BOOLEAN", {"default": False, "label_on": "High-resolution tiling: on", "label_off": "High-resolution tiling: off", "tooltip": "Experimental: select 1–8 spatial tiles from available memory for the mid and high stages. Audio input and references remain complete; only the first tile's audio prediction is retained."}),
             "upscaler_unload": ("BOOLEAN", {"default": True, "label_on": "Unload after upscale: on", "label_off": "Unload after upscale: off", "tooltip": "Unload the external H3 upscaler from VRAM after each lift, before the next stage loads."}),
             "upscaler_sharpness": ("INT", {"default": 1, "min": 1, "max": 6, "tooltip": "2D upscaler sharpness tier: 1 is most faithful, 6 is sharpest. Ignored by the 3D upscaler."}),
@@ -456,7 +466,7 @@ class SelfLift3StageH3Sampler:
     def sample(self, model, positive, negative, vae, latent_image, sampler, sigmas, seed, cfg,
                lowres_scale, midres_scale, mid_steps, high_steps, rho, w_min, w_max, upscaler_model,
                model_hires=None, highres_tiling=False, upscaler_unload=True, upscaler_sharpness=1,
-               audio_renoise=False):
+               audio_renoise=False, cfg_hires=1.0):
         _validate_sigmas(sigmas)
         if sigmas.numel() < 2:
             return (latent_image,)
@@ -476,7 +486,7 @@ class SelfLift3StageH3Sampler:
         return (multistage_sample(model, positive, negative, vae, latent_image, sampler, sigmas, seed, cfg,
                                   stages, rho, w_min, w_max, "nearest", latent_lifter=lifter,
                                   highres_tiling=highres_tiling, model_hires=model_hires,
-                                  audio_renoise=audio_renoise),)
+                                  audio_renoise=audio_renoise, cfg_hires=None if cfg_hires < 0 else cfg_hires),)
 
 
 NODE_CLASS_MAPPINGS = {
