@@ -486,8 +486,9 @@ class SelfLiftH3Sampler:
             "upscaler_model": _upscaler_input(),
         }, "optional": {
             "model_hires": ("MODEL", {"tooltip": "Optional: model used for the high-resolution stage instead of `model` (e.g. a different checkpoint or LoRA stack). Must share the same architecture and latent format. The low-resolution prefix always runs on `model`."}),
-            "highres_tiling": ("BOOLEAN", {"default": False, "label_on": "高分辨率分块：开启", "label_off": "高分辨率分块：关闭", "tooltip": "Experimental: select 1–8 spatial tiles from available memory at high-resolution preparation. Audio input and references remain complete; only the first tile's audio prediction is retained. Quality and speed may change."}),
-            "upscaler_unload": ("BOOLEAN", {"default": True, "label_on": "放大后卸载：开启", "label_off": "放大后卸载：关闭", "tooltip": "Unload the external H3 upscaler from VRAM right after the lift, before the high-resolution stage loads. Disable only if the upscaler is reused between runs and VRAM is not tight."}),
+            "highres_tiling": ("BOOLEAN", {"default": False, "label_on": "High-resolution tiling: on", "label_off": "High-resolution tiling: off", "tooltip": "Experimental: select 1–8 spatial tiles from available memory at high-resolution preparation. Audio input and references remain complete; only the first tile's audio prediction is retained. Quality and speed may change."}),
+            "upscaler_unload": ("BOOLEAN", {"default": True, "label_on": "Unload after upscale: on", "label_off": "Unload after upscale: off", "tooltip": "Unload the external H3 upscaler from VRAM right after the lift, before the high-resolution stage loads. Disable only if the upscaler is reused between runs and VRAM is not tight."}),
+            "upscaler_sharpness": ("INT", {"default": 1, "min": 1, "max": 6, "tooltip": "2D upscaler sharpness tier: 1 is most faithful, 6 is sharpest. Ignored by the 3D upscaler."}),
         }}
 
     RETURN_TYPES = ("LATENT",)
@@ -496,7 +497,7 @@ class SelfLiftH3Sampler:
 
     def sample(self, model, positive, negative, vae, latent_image, sampler, sigmas, seed, cfg,
                transition_step, lowres_scale, rho, w_min, w_max, upscaler_model, model_hires=None, highres_tiling=False,
-               upscaler_unload=True):
+               upscaler_unload=True, upscaler_sharpness=1):
         if rho == 0.0 and upscaler_model == "none":
             raise ValueError(
                 "SelfLift H3: rho=0 with upscaler_model=none disables both SelfLift-zero correction "
@@ -506,7 +507,7 @@ class SelfLiftH3Sampler:
         if upscaler_model != "none":
             if rho > 0.0 and w_max > 0.0:
                 logging.warning("SelfLift H3: rho > 0 with an external upscaler is a hybrid experiment; select upscaler_model=none to test the paper's SelfLift-zero direct route")
-            lifter = lambda z, hw: h3_upscaler.learned_latent_lift(z, hw, upscaler_model, force_unload=upscaler_unload)
+            lifter = lambda z, hw: h3_upscaler.learned_latent_lift(z, hw, upscaler_model, force_unload=upscaler_unload, sharpness=upscaler_sharpness)
         return (progressive_sample(model, positive, negative, vae, latent_image, sampler, sigmas, seed, cfg,
                                    transition_step, lowres_scale, rho, w_min, w_max, "nearest",
                                    latent_lifter=lifter, highres_tiling=highres_tiling, model_hires=model_hires),)
@@ -557,7 +558,7 @@ class SelfLiftH3TST:
             "model": ("MODEL",),
             "tau": ("FLOAT", {"default": 0.2, "min": 0.0, "max": 1.0, "step": 0.05,
                               "tooltip": "Homeostatic correction strength; 0.2 is the paper setting. 0 disables correction while keeping the diagnostic active."}),
-            "log_diagnostics": ("BOOLEAN", {"default": True, "label_on": "诊断日志：开启", "label_off": "诊断日志：关闭",
+            "log_diagnostics": ("BOOLEAN", {"default": True, "label_on": "Diagnostic logging: on", "label_off": "Diagnostic logging: off",
                                             "tooltip": "Log per-forward Spectral Tension and correction statistics to the console. Note: TST is skipped with a warning when highres_tiling is enabled on the SelfLift sampler."}),
         }}
 

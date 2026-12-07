@@ -22,6 +22,7 @@ import folder_paths
 from comfy.ldm.minimax.vae import LATENTS_MEAN, LATENTS_STD
 
 from .diagnostics import log_memory
+from . import h3_upscaler_2d
 
 _FOLDER = "latent_upscale_models"
 
@@ -285,7 +286,7 @@ def _detect_arch(sd):
 
 
 def _normalize_checkpoint_dtype(state_dict):
-    weight = state_dict.get("conv_in.weight")
+    weight = state_dict.get("resizer.conv_in.weight", state_dict.get("conv_in.weight"))
     if weight is None:
         raise ValueError("SelfLift: upscaler checkpoint is missing conv_in.weight")
     dtype = weight.dtype
@@ -321,13 +322,18 @@ def _load_model(model_name, device):
         sd = {k[len("upscaler."):]: v for k, v in sd.items() if k.startswith("upscaler.")}
     sd = _normalize_checkpoint_dtype(sd)
 
-    cfg = _detect_arch(sd)
+    is_2d = "resizer.conv_in.weight" in sd
     with torch.device("meta"):
-        model = LatentResizer3D(
-            in_channels=cfg["in_channels"], in_blocks=cfg["in_blocks"], out_blocks=cfg["out_blocks"],
-            channels=cfg["channels"], dropout=cfg["dropout"], attn=cfg["attn"],
-            temporal_every=cfg["temporal_every"], temporal_kernel=cfg["temporal_kernel"],
-        )
+        if is_2d:
+            cfg = h3_upscaler_2d._detect_arch(sd)
+            model = h3_upscaler_2d.VideoLatentResizer(**cfg)
+        else:
+            cfg = _detect_arch(sd)
+            model = LatentResizer3D(
+                in_channels=cfg["in_channels"], in_blocks=cfg["in_blocks"], out_blocks=cfg["out_blocks"],
+                channels=cfg["channels"], dropout=cfg["dropout"], attn=cfg["attn"],
+                temporal_every=cfg["temporal_every"], temporal_kernel=cfg["temporal_kernel"],
+            )
     model.load_state_dict(sd, strict=True, assign=True)
     model = model.eval().requires_grad_(False)
     patcher = comfy.model_patcher.CoreModelPatcher(
@@ -340,12 +346,15 @@ def _load_model(model_name, device):
 def _inference_memory_required(model, z0_low, out_hw):
     H, W = out_hw
     T = z0_low.shape[2]
+    if hasattr(model, "resizer"):
+        feature_elements = z0_low.shape[0] * model.resizer.conv_in.out_channels * min(T, 80) * H * W
+        return feature_elements * model.resizer.conv_in.weight.element_size() * 8
     temporal_window = model.temporal_window_budget(T)
     feature_elements = z0_low.shape[0] * model.conv_in.out_channels * temporal_window * H * W
     return feature_elements * model.conv_in.weight.element_size() * 8
 
 
-def learned_latent_lift(z0_low, out_hw, model_name, device=None, force_unload=False):
+def learned_latent_lift(z0_low, out_hw, model_name, device=None, force_unload=False, sharpness=1):
     """2D/3D learned upsample of the low-res clean endpoint to the target latent size.
 
     z0_low: [B, 24, T, h, w] H3 video latent in VAE space. Returns [B, 24, T, H, W].
@@ -363,6 +372,20 @@ def learned_latent_lift(z0_low, out_hw, model_name, device=None, force_unload=Fa
     patcher = _load_model(model_name, device)
     model = patcher.model
     memory_required = _inference_memory_required(model, z0_low, (H, W))
+    if hasattr(model, "resizer"):
+        try:
+            comfy.model_management.load_models_gpu([patcher], memory_required=memory_required)
+            dtype = model.resizer.conv_in.weight.dtype
+            mean = torch.tensor(LATENTS_MEAN, dtype=dtype, device=device).view(1, -1, 1, 1, 1)
+            std = torch.tensor(LATENTS_STD, dtype=dtype, device=device).view(1, -1, 1, 1, 1)
+            x = z0_low.to(device=device, dtype=dtype)
+            with torch.no_grad():
+                out = model((x - mean) / std, target_hw=(H, W), tier=sharpness)
+                return (out * std + mean).float().to(comfy.model_management.intermediate_device())
+        finally:
+            if force_unload:
+                comfy.model_management.unload_model_and_clones(patcher, unload_additional_models=False)
+                comfy.model_management.soft_empty_cache()
     length = z0_low.shape[2]
     chunk, overlap = model.temporal_chunk_settings()
     identity = (H, W) == (h, w)

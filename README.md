@@ -32,7 +32,19 @@ Extra inputs: `upscaler_model`, `upscaler_unload` (default on: unloads the upsca
 
 ### Optional H3 upscaler
 
-Download from [LBH-123-AI/Minimax_h3_latent_Upscaler](https://huggingface.co/LBH-123-AI/Minimax_h3_latent_Upscaler) into `ComfyUI/models/latent_upscale_models/` and restart. The node selects the first filename containing `h3`, otherwise `none` (nearest-neighbor lift).
+Download a 2D or 3D checkpoint from [LBH-123-AI/Minimax_h3_latent_Upscaler](https://huggingface.co/LBH-123-AI/Minimax_h3_latent_Upscaler) into `ComfyUI/models/latent_upscale_models/` and restart. Both inference implementations are included; no companion custom node is needed. Set `upscaler_sharpness` from 1 (most faithful) to 6 (sharpest) for 2D; 3D ignores this setting. The node selects the first filename containing `h3`, otherwise `none` (nearest-neighbor lift).
+
+## SelfLift 3-Stage Sampler (Image / MiniMax H3)
+
+Runs one schedule in three resolution stages, low → mid → target, with a SelfLift transition between each pair of stages. Each transition reuses the stage's last prediction, so the total NFE equals the schedule's step count.
+
+- `sigmas`: the full schedule, for example from BasicScheduler with 12 steps.
+- `high_steps` / `mid_steps`: the number of steps run at the target size and at `midres_scale`, counted from the end of the schedule. Stage 1 runs the remaining steps. For example, 12 steps with `mid_steps=3` and `high_steps=2` run 7+3+2.
+- `lowres_scale` / `midres_scale`: side-length scales relative to `latent_image` (the area ratio is scale²). For 1.5 MP → 4 MP → 9 MP with a 9 MP latent, use 0.41 and 0.67.
+- `mid_steps=0` runs two-stage SelfLift, identical to the progressive sampler with `transition_step` = total − `high_steps`. `mid_steps=high_steps=0` runs ordinary sampling at the target size.
+- Any sampler works, and all stages share it. Multistep history restarts at each stage, as in split-sigma workflows. For a pure VAE decode → resize → re-encode lift, set `rho=1`, `w_min=1` and `w_max=1`.
+- H3 `audio_renoise` (default off): at each transition, the audio's clean prediction gets fresh noise at the next stage's sigma, as in a manual split-sigma flow that re-noises the whole AV latent. Off continues the audio's own sampling path. The video stream is identical either way.
+- `rho`/`w_min`/`w_max` and the upscaler settings apply to both transitions. `model_hires`, `cfg_hires` (default 1.0 for a turbo `model_hires`; −1 = same as `cfg`) and `highres_tiling` apply to the mid and high stages.
 
 ## H3 Temporal State Transport (TST)
 
